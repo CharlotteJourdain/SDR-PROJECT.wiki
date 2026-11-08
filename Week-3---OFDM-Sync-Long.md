@@ -171,7 +171,7 @@ The experiment shows that changing the delayed input affects the behavior of the
 
 For the tested input signal, reducing the delay from 240 to 200 and then to 160 samples was accompanied by a reduction in the number of `wifi_start` tags observed at the output.
 
-This indicates that the relative timing between the direct and delayed inputs is important for the synchronization process.
+This shows that changing the relative timing between the direct and delayed inputs modifies the behavior observed at the output of the synchronization block.
 
 However, the number of `wifi_start` tags must be interpreted carefully.
 
