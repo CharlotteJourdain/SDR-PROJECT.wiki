@@ -4,9 +4,8 @@
 
 The objective of Week 1 was to understand the main parameters of the IEEE 802.11a OFDM system and to implement the first stage of the receiver: **frame detection**.
 
-The frame detector described in the reference article uses the periodic structure of the IEEE 802.11a Short Training Field (STF). The implementation was reproduced in GNU Radio and the influence of the autocorrelation window size $N_{Win}$ was experimentally studied.
+The frame detector described in the reference article uses the periodic structure of the IEEE 802.11a Short Training Field (STF). The implementation was reproduced in GNU Radio and the influence of the averaging window size $N_{Win}$ was experimentally studied. The same window size is used for both the autocorrelation and the received-power calculation.
 
----
 
 ## 2. IEEE 802.11a OFDM parameters
 
@@ -43,7 +42,7 @@ At a sampling rate of 20 MS/s:
 
 This periodicity is the property used by the frame detection algorithm.
 
----
+
 
 ## 3. Stream tags
 
@@ -53,7 +52,11 @@ In the receiver described in the article, stream tags are used to indicate the *
 
 This allows synchronization and frame information to travel through the receiver together with the sample stream.
 
----
+A stream tag is not transmitted on a separate signal path. It is attached to a specific sample position in the GNU Radio stream and propagates through the receiver together with the samples.
+
+In this receiver, the first important tag marks the detected start of a frame. In our implementation, this can later be observed at the output of `WiFi Sync Short` as a `wifi_start` tag. Further tags carrying information such as frame length and encoding are introduced later in the decoding chain.
+
+
 
 ## 4. Frame detection principle
 
@@ -92,7 +95,7 @@ Normalizing by the received power makes the detector less dependent on the absol
 
 When an IEEE 802.11a STF is present, $c[n]$ presents a characteristic **high plateau**, similar to Figure 2 of the reference article.
 
----
+
 
 ## 5. GNU Radio implementation
 
@@ -124,7 +127,7 @@ The result is displayed using a QT GUI Time Sink.
 
 For these experiments, recorded complex I/Q samples were read using a File Source. A Throttle block was configured at **20 MS/s** for offline processing.
 
----
+
 
 ## 6. Window size experiment
 
@@ -156,7 +159,7 @@ With a window of 64 samples, the output is smoother because more samples are inc
 
 However, the larger window performs stronger averaging and therefore reduces the temporal responsiveness of the detector.
 
----
+
 
 ## 7. Analysis of results
 
@@ -176,7 +179,7 @@ For our receiver, **$N_{Win}=48$** was retained as the reference configuration b
 
 The experiment therefore reproduces the expected behavior of the frame detector and shows why the window size is an important parameter.
 
----
+
 
 ## 8. Conclusion
 
@@ -184,6 +187,6 @@ During Week 1, the first stage of the IEEE 802.11a receiver was implemented and 
 
 The periodicity of the Short Training Field allows the beginning of a frame to be identified using an autocorrelation with a **16-sample delay**. Normalizing this autocorrelation by the received power produces a characteristic plateau when an STF is present.
 
-The influence of the autocorrelation window was tested experimentally with $N_{Win}=32$, $N_{Win}=48$, and $N_{Win}=64$. The results showed the expected compromise between responsiveness and smoothing, and **$N_{Win}=48$** was retained for the following stages of the receiver.
+The influence of the averaging window was tested experimentally with $N_{Win}=32$, $N_{Win}=48$, and $N_{Win}=64$. The results showed the expected compromise between responsiveness and smoothing, and **$N_{Win}=48$** was retained for the following stages of the receiver.
 
 This frame-detection metric is used in Week 2 by the `WiFi Sync Short` block to automatically detect the autocorrelation plateau and control which samples are forwarded to the rest of the receiver.
