@@ -198,18 +198,24 @@ Matched filtering is therefore used later in the receiver, where less data needs
 
 During Week 2, the `WiFi Sync Short` block was integrated into the frame detector developed during Week 1.
 
-The block uses the normalized autocorrelation coefficient to detect the characteristic plateau produced by the IEEE 802.11a Short Training Field and acts as a valve that controls which samples are forwarded to the rest of the receiver.
+The block uses the normalized autocorrelation coefficient to detect the characteristic plateau produced by the IEEE 802.11a Short Training Field. It acts as a valve that controls which samples are forwarded to the following stages of the receiver.
 
-The influence of the detection threshold was experimentally evaluated using the same 2-million-sample input segment.
+The influence of the detection threshold was experimentally evaluated using the same 2-million-sample input segment while keeping the other receiver parameters unchanged.
 
 The number of observed `wifi_start` tags changed from:
 
 - **446 at threshold 0.8**
 - **35 at threshold 1.1**
 - **5 at threshold 2.0**
+- **1 at threshold 6.0**
+- **0 at threshold 7.0**
 
-The experiment clearly showed that increasing the threshold makes frame detection more selective.
+The experiment clearly showed that increasing the threshold makes the detector more selective. A higher threshold requires a stronger autocorrelation value before a frame start is declared, which strongly reduces the number of detected events.
 
-The reference configuration was restored to **Threshold = 0.8** and `window_size = 48` for the following stages of the receiver.
+The test at **threshold 7.0** also provided an experimental example of a case where the detection approach breaks: for the input signal and configuration used in this project, the detection condition became too restrictive and no `wifi_start` tag was generated. This value is specific to our experiment and should not be interpreted as a universal failure threshold.
+
+The experiment therefore demonstrated the trade-off associated with the threshold: a low value provides higher sensitivity but may increase false detections, while a value that is too high may reject valid frames.
+
+The reference configuration was finally restored to **Threshold = 0.8** and `window_size = 48` for the following stages of the receiver.
 
 The next step, studied in Week 3, is the `WiFi Sync Long` stage and frequency offset correction.
