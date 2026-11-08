@@ -115,49 +115,56 @@ It does not prove that every detected event corresponds to a complete frame that
 
 ## 6. Results
 
-The following results were obtained:
+The following results were obtained while keeping the input signal and all other receiver parameters unchanged:
 
 | Threshold | `wifi_start` tags observed |
 | ---: | ---: |
 | 0.8 | 446 |
 | 1.1 | 35 |
 | 2.0 | 5 |
+| 6.0 | 1 |
+| 7.0 | 0 |
 
-Increasing the threshold produced a very strong reduction in the number of detections.
+The number of detections decreased strongly as the threshold was increased.
 
-Between thresholds 0.8 and 1.1, the number of observed `wifi_start` tags decreased from 446 to 35.
+At the reference threshold of 0.8, 446 `wifi_start` tags were observed. Only 35 remained at 1.1 and 5 at 2.0. At a threshold of 6.0, only one tag was generated. Finally, with a threshold of 7.0, no `wifi_start` tag was observed.
 
-With a threshold of 2.0, only 5 tags were observed.
-
----
 
 ## 7. Analysis of results
 
-The experiment clearly demonstrates the influence of the detection threshold.
+The experiment shows a clear influence of the threshold on the behavior of `WiFi Sync Short`.
 
-With a threshold of **0.8**, the detector is relatively permissive and generates 446 `wifi_start` tags.
+| Threshold | `wifi_start` tags observed |
+| ---: | ---: |
+| 0.8 | 446 |
+| 1.1 | 35 |
+| 2.0 | 5 |
+| 6.0 | 1 |
+| 7.0 | 0 |
 
-When the threshold is increased to **1.1**, the detection criterion becomes much more selective and only 35 tags are generated.
+With a threshold of **0.8**, 446 `wifi_start` tags were observed. When the threshold was increased to **1.1**, this number decreased strongly to 35. At **2.0**, only 5 tags were generated.
 
-At a threshold of **2.0**, only 5 detections remain.
+For higher threshold values, the detector became even more selective. At **6.0**, only one `wifi_start` tag was observed, and at **7.0**, no tag was generated.
 
-The observed trend is therefore:
+The observed trend is therefore clear:
 
-**higher threshold → stronger detection requirement → fewer detected events**
+**higher threshold → more restrictive detection condition → fewer `wifi_start` tags**
 
-This behavior is consistent with the role of the threshold in the frame detection algorithm.
+This behavior is consistent with the role of the threshold in the frame detection algorithm. A lower threshold makes it easier for the autocorrelation plateau to satisfy the detection condition. This increases the sensitivity of the detector, but some of the detected events may correspond to false detections.
 
-However, the number of tags should not be interpreted directly as the number of correctly decoded IEEE 802.11a frames.
+On the other hand, increasing the threshold requires a stronger autocorrelation value. This makes the detector more selective, but if the threshold becomes too high, valid frames may also be rejected.
 
-A low threshold can potentially generate false detections, while a threshold that is too high can reject valid frames.
+The threshold therefore represents a trade-off between **sensitivity** and **selectivity**.
 
-The final quality of a detection can only be evaluated later in the receiver chain when synchronization and frame decoding are completed.
+The experiment with a threshold of **7.0** provides a practical example of a case where the detection approach breaks. For the input signal and configuration used in this experiment, the detection condition becomes so restrictive that `WiFi Sync Short` does not generate any `wifi_start` tag.
 
-For the following stages of the project, the reference threshold was restored to:
+However, this does **not** mean that 7.0 is a universal failure threshold for IEEE 802.11a frame detection. The result depends on the recorded signal, its power and noise conditions, and the receiver configuration used in this project.
+
+The number of `wifi_start` tags must also be interpreted carefully. A tag indicates that `WiFi Sync Short` declared a frame start, but it does not prove that the corresponding frame can later be synchronized and successfully decoded. Therefore, these measurements are used to study the **relative effect of changing the threshold**, not to measure the final packet reception performance.
+
+For the following stages of the receiver, the threshold was restored to the reference value used in our implementation:
 
 **Threshold = 0.8**
-
----
 
 ## 8. Limitations of the approach
 
