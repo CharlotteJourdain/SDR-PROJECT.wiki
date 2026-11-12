@@ -9,7 +9,7 @@ The project is based on the receiver architecture presented in the article *“A
 - [[Week 1 - Frame Detection]]
 - [[Week 2 - OFDM Sync Short]]
 - [[Week 3 - OFDM Sync Long]]
-- Week 4 - Symbol Alignment
+- [[Week 4 - Symbol Alignment]]
 - Week 5 - Phase Offset Correction
 - Week 6 - OFDM Equalization and SIGNAL Field
 - Week 7 - Payload Decoding
