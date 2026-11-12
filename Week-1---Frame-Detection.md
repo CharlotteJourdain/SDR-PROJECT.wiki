@@ -284,7 +284,6 @@ When the STF is present, the normalized coefficient produces a characteristic **
 
 The equations were reconstructed using standard GNU Radio blocks.
 
-[PASTE FLOWGRAPH IMAGE HERE]
 
 ### 8.1 Autocorrelation branch
 
