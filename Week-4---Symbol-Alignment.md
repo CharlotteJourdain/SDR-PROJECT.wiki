@@ -65,8 +65,6 @@ Equation 6 is implemented inside the `sync_long_impl` block (within `general_wor
 1. **Matched Filter / Cross-Correlation:** The block holds the known 64-sample complex conjugate LTF sequence (`LONG` / matched filter taps). Rather than computing scalar loops manually, it uses GNU Radio's **FIR filter / VOLK** vectorized routines (`volk_32fc_x2_dot_prod_32fc` or `fir_filter_ccc`) to compute the inner product $\sum_{k=0}^{63} s[n+k]\overline{LT}[k]$ across the synchronization window (`d_sync_length` = 320 samples) using SIMD instructions.
 2. **Magnitude and Peak Search (`arg max 3`):** For each sample index $n$ in the search window, the complex correlation magnitude is computed and stored in a list/vector of correlation results (`cor`). The algorithm then sorts or scans these correlation values to find the **three strongest local peaks** ($N_p$) and checks their relative spacing (verifying that the dominant peaks are separated by 64 samples) to confirm valid LTF detection and determine the exact frame start offset.
 
-*(Note: When reviewing `sync_long.cc` in the local repository, this logic corresponds directly to the correlation loop over `d_sync_length` and the subsequent `std::sort` / peak-selection routine that identifies the top 3 correlation indices).*
-
 ---
 
 ## 6. Why 64 Is Added in Expression 7
