@@ -92,10 +92,10 @@ This conversion is required because GNU Radio processes sample-by-sample streams
 
 ---
 ## 8. Experimental Verification of Symbol Alignment and Stream Tags
-To practically verify the theoretical operation of symbol alignment and observe how `WiFi Sync Long` marks the start of each frame, a temporary debugging test was performed in GNU Radio Companion[cite: 9].
+To practically verify the theoretical operation of symbol alignment and observe how `WiFi Sync Long` marks the start of each frame, a temporary debugging test was performed in GNU Radio Companion.
 
 - **Test Setup:** The output of `WiFi Sync Long` was temporarily connected to a `QT GUI Time Sink` to inspect the time-domain data flow and tag events[cite: 9].
-- **Observation:** As shown in our receiver's time sink output, the block successfully inserts **`wifi_start` stream tags** (marked by triangular indicators and text markers) at the exact sample index where each frame's symbol alignment is resolved and the packet begins[cite: 9].
+- **Observation:** As shown in our receiver's time sink output, the block successfully inserts **`wifi_start` stream tags** (marked by triangular indicators and text markers) at the exact sample index where each frame's symbol alignment is resolved and the packet begins.
 
 <img width="1920" height="1080" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
 
