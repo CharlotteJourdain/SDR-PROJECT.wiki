@@ -54,7 +54,6 @@ Although matched filtering is more robust and accurate for identifying a known s
 | **Frame Detection** | `WiFi Sync Short` | Autocorrelation (lag 16) | **1** | Must process the continuous USRP sample stream at full rate (up to 20 Msps) in real time without buffer overruns. |
 | **Symbol Alignment** | `WiFi Sync Long` | Matched Filtering (64-tap LTF) | **16** (or 64 in full LTF correlation) | Operates only on a bounded subset of samples gated by `Sync Short`, where high sample-level accuracy is required to position the FFT window. |
 
-As noted in Section 2.2 (Footnote 3) and Section 2.4 of the reference article:
 - **During Frame Detection**, the receiver runs continuously on every incoming sample from the SDR front-end. Performing a 16-tap (or 64-tap) matched filter on every single sample at 20 Msps would impose a heavy computational load. Autocorrelation exploits the 16-sample periodicity of the STF using only **one complex multiplication per input sample** (updated via moving averages), which is fast enough for real-time operation.
 - **During Symbol Alignment**, `WiFi Sync Short` acts as a valve and only forwards a fixed window of samples when a frame plateau is detected. Since `WiFi Sync Long` processes significantly fewer data—and because placing the FFT window requires exact sample-level accuracy—matched filtering becomes both computationally feasible and necessary.
 
