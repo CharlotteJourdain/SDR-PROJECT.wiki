@@ -91,13 +91,25 @@ Its purpose is purely structural data formatting:
 This conversion is required because GNU Radio processes sample-by-sample streams by default, whereas the **64-point FFT block** (`FFT Size: 64`) operates on complete blocks of 64 time-domain samples simultaneously in order to transform each OFDM symbol into its 64 frequency-domain subcarriers.
 
 ---
+## 8. Experimental Verification of Symbol Alignment and Stream Tags
+To practically verify the theoretical operation of symbol alignment and observe how `WiFi Sync Long` marks the start of each frame, a temporary debugging test was performed in GNU Radio Companion[cite: 9].
 
-## 8. Summary and Relation with Next Weeks
+- **Test Setup:** The output of `WiFi Sync Long` was temporarily connected to a `QT GUI Time Sink` to inspect the time-domain data flow and tag events[cite: 9].
+- **Observation:** As shown in our receiver's time sink output, the block successfully inserts **`wifi_start` stream tags** (marked by triangular indicators and text markers) at the exact sample index where each frame's symbol alignment is resolved and the packet begins[cite: 9].
+
+<img width="1920" height="1080" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
+
+
+- **Conclusion:** This practical test confirms that `WiFi Sync Long` successfully executes its core role: identifying precise frame boundaries using the Long Training Field, removing timing ambiguity, and annotating the sample stream so that downstream blocks can properly synchronize and process incoming OFDM symbols[cite: 4, 9].
+
+---
+
+## 9. Summary and Relation with Next Weeks
 During Week 4, the symbol alignment stage of the IEEE 802.11 OFDM receiver was studied:
-- **Symbol alignment** uses the known 64-sample LTF sequence to perform matched filtering (Equation 6) and locate the exact boundary between the preamble and the OFDM symbols.
-- **Matched filtering** is reserved for symbol alignment rather than frame detection because running a multi-tap correlation continuously at 20 Msps is too expensive computationally, whereas running it on the gated window after `WiFi Sync Short` provides the sample-level precision needed for the FFT.
-- **Adding 64** in Equation 7 moves the index from the start of the last 64-sample LTF repetition to the exact beginning of the first OFDM symbol, allowing Equation 8 to discard the 16-sample cyclic prefix.
-- **`Stream to Vector` (64)** packs the aligned scalar samples into 64-element vectors so the **FFT** block can transform each symbol into the frequency domain for subsequent phase offset correction and channel equalization (studied in the next stages).
+- **Symbol alignment** uses the known 64-sample LTF sequence to perform matched filtering (Equation 6) and locate the exact boundary between the preamble and the OFDM symbols[cite: 4].
+- **Matched filtering** is reserved for symbol alignment rather than frame detection because running a multi-tap correlation continuously at 20 Msps is too expensive computationally, whereas running it on the gated window after `WiFi Sync Short` provides the sample-level precision needed for the FFT[cite: 3, 4].
+- **Adding 64** in Equation 7 moves the index from the start of the last 64-sample LTF repetition to the exact beginning of the first OFDM symbol, allowing Equation 8 to discard the 16-sample cyclic prefix[cite: 4].
+- **`Stream to Vector` (64)** packs the aligned scalar samples into 64-element vectors so the **FFT** block can transform each symbol into the frequency domain for subsequent phase offset correction and channel equalization (studied in the next stages)[cite: 2, 4].
 
 ## References
 [1] B. Bloessl, M. Segata, C. Sommer and F. Dressler, *"An IEEE 802.11a/g/p OFDM Receiver for GNU Radio,"* SRIF 2013, Section 2.2 & Section 2.4[cite: 1, 3, 4].  
