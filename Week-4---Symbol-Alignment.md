@@ -97,7 +97,7 @@ To practically verify the theoretical operation of symbol alignment and observe 
 - **Test Setup:** The output of `WiFi Sync Long` was temporarily connected to a `QT GUI Time Sink` to inspect the time-domain data flow and tag events.
 - **Observation:** As shown in our receiver's time sink output, the block successfully inserts **`wifi_start` stream tags** (marked by triangular indicators and text markers) at the exact sample index where each frame's symbol alignment is resolved and the packet begins.
 
-<img width="450" height="1080" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
+<img width="450" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
 
 
 - **Conclusion:** This practical test confirms that `WiFi Sync Long` successfully executes its core role: identifying precise frame boundaries using the Long Training Field, removing timing ambiguity, and annotating the sample stream so that downstream blocks can properly synchronize and process incoming OFDM symbols[cite: 4, 9].
