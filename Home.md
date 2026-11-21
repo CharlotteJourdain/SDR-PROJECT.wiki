@@ -22,3 +22,10 @@ The receiver is being built progressively in GNU Radio. At the current stage, th
 **Input I/Q samples → Frame Detection → WiFi Sync Short → WiFi Sync Long**
 
 The next step is precise OFDM symbol alignment using the Long Training Field.
+
+
+## Experimental Setup
+
+Unless otherwise specified, the experiments presented in this project are performed using the provided recording `Sample1_20MHz_Channel36.bin`, sampled at **20 MHz** on Channel 36.
+
+For most parameter studies, the first **2,000,000 complex samples** are processed in order to reduce execution time while keeping the same input segment for comparison. When required by a specific experiment, a larger portion or the complete recording is used and this is indicated in the corresponding section.
