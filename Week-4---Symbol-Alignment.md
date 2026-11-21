@@ -113,7 +113,7 @@ To practically observe the output of `WiFi Sync Long`, a temporary debugging tes
 - **Observation:** As shown in the Time Sink, **`wifi_start` stream tags** are present at the output of `WiFi Sync Long`. These tags indicate the beginning of synchronized frames for the following receiver blocks.
 
 <div align="center">
-<img width="450" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
+<img width="800" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
 </div>
 
 - **Conclusion:** This test confirms that `WiFi Sync Long` outputs a synchronized sample stream and provides `wifi_start` tags that can be used by the downstream processing stages. The precise symbol alignment itself is obtained from the LTF matched-filtering algorithm described in the previous sections.
@@ -129,9 +129,12 @@ The experiment was performed using `Sample1_20MHz_Channel36.bin`, with the first
 The 64-sample `LONG` reference sequence was extracted from the `sync_long.cc` source code and correlated with the received samples. The magnitude of the matched-filter output was then normalized for visualization.
 
 <div align="center">
-<img width="1245" height="680" alt="Figure_1" src="https://github.com/user-attachments/assets/5baf9a9c-a322-496a-b078-1722b059f6dd" />
+<img width="800" alt="LTF matched-filter output" src="https://github.com/user-attachments/assets/5baf9a9c-a322-496a-b078-1722b059f6dd" />
+</div>
 
-
+<p align="center">
+Figure – Normalized LTF matched-filter output. The two dominant peaks are separated by 64 samples.
+</p>
 </div>
 
 Two dominant correlation peaks are clearly visible:
