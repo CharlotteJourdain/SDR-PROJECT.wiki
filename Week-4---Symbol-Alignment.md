@@ -102,7 +102,9 @@ This conversion is required because GNU Radio processes sample-by-sample streams
 
 ---
 
-## 8. Experimental Verification of Symbol Alignment and Stream Tags
+## 8. Experimental Verification
+
+### 8.1 Stream Tags Verification
 
 To practically observe the output of `WiFi Sync Long`, a temporary debugging test was performed in GNU Radio Companion.
 
@@ -116,6 +118,37 @@ To practically observe the output of `WiFi Sync Long`, a temporary debugging tes
 
 - **Conclusion:** This test confirms that `WiFi Sync Long` outputs a synchronized sample stream and provides `wifi_start` tags that can be used by the downstream processing stages. The precise symbol alignment itself is obtained from the LTF matched-filtering algorithm described in the previous sections.
 ---
+
+
+### 8.2 Experimental Verification of the LTF Matched Filter
+
+To complement the observation of the `wifi_start` tags, the matched-filtering operation used for symbol alignment was also verified offline.
+
+The experiment was performed using `Sample1_20MHz_Channel36.bin`, with the first **2,000,000 complex samples**, consistently with the input segment used in our previous parameter studies.
+
+The 64-sample `LONG` reference sequence was extracted from the `sync_long.cc` source code and correlated with the received samples. The magnitude of the matched-filter output was then normalized for visualization.
+
+<div align="center">
+<img width="1245" height="680" alt="Figure_1" src="https://github.com/user-attachments/assets/5baf9a9c-a322-496a-b078-1722b059f6dd" />
+
+
+</div>
+
+Two dominant correlation peaks are clearly visible:
+
+| Parameter | Result |
+| :--- | :--- |
+| First LTF peak | 1,249,494 |
+| Second LTF peak | 1,249,558 |
+| Peak spacing | **64 samples** |
+| Normalized amplitude – Peak 1 | 0.984 |
+| Normalized amplitude – Peak 2 | 1.000 |
+
+The two dominant peaks are separated by exactly **64 samples**, which corresponds to the repetition period of the two complete Long Training Symbols.
+
+The correlation is much stronger at these two positions than in the surrounding samples. This illustrates why the known LTF can be used to obtain precise symbol timing: when the received samples align with the known training sequence, the matched-filter output produces a strong peak.
+
+This experimental result is therefore consistent with the matched-filtering principle described by Equation 6 and with the symbol-alignment mechanism implemented in `WiFi Sync Long`.
 
 ## 9. Summary and Relation with Next Weeks
 During Week 4, the symbol alignment stage of the IEEE 802.11 OFDM receiver was studied:
