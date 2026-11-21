@@ -47,24 +47,34 @@ In our current implementation, the first extracted OFDM symbol corresponds to th
 ---
 
 ## 4. Why Matched Filtering Is Used for Symbol Alignment Instead of Frame Detection
-Although matched filtering is more robust and accurate for identifying a known sequence, it is **not** used during the initial frame detection stage (`WiFi Sync Short`). The choice between autocorrelation and matched filtering represents a trade-off between **computational complexity** and **timing precision**:
 
-| Stage | Block | Method | Complex Multiplications / Sample | Reason |
-| :--- | :--- | :--- | :--- | :--- |
-| **Frame Detection** | `WiFi Sync Short` | Autocorrelation (lag 16) | **1** | Must process the continuous USRP sample stream at full rate (up to 20 Msps) in real time without buffer overruns. |
-| **Symbol Alignment** | `WiFi Sync Long` | Matched Filtering (64-tap LTF) | **16** (or 64 in full LTF correlation) | Operates only on a bounded subset of samples gated by `Sync Short`, where high sample-level accuracy is required to position the FFT window. |
+Although matched filtering provides high timing accuracy when a known sequence is available, it is more computationally expensive than the autocorrelation method used for initial frame detection.
 
-- **During Frame Detection**, the receiver runs continuously on every incoming sample from the SDR front-end. Performing a 16-tap (or 64-tap) matched filter on every single sample at 20 Msps would impose a heavy computational load. Autocorrelation exploits the 16-sample periodicity of the STF using only **one complex multiplication per input sample** (updated via moving averages), which is fast enough for real-time operation.
-- **During Symbol Alignment**, `WiFi Sync Short` acts as a valve and only forwards a fixed window of samples when a frame plateau is detected. Since `WiFi Sync Long` processes significantly fewer data—and because placing the FFT window requires exact sample-level accuracy—matched filtering becomes both computationally feasible and necessary.
+| Stage | Block | Method | Main Objective |
+| :--- | :--- | :--- | :--- |
+| **Frame Detection** | `WiFi Sync Short` | Autocorrelation | Detect the presence of a possible Wi-Fi frame with low computational complexity. |
+| **Symbol Alignment** | `WiFi Sync Long` | Matched filtering with the known LTF | Determine the OFDM symbol boundary with sample-level precision. |
 
+During **frame detection**, the receiver must continuously process the incoming sample stream. The periodicity of the Short Training Field can therefore be exploited using autocorrelation, which provides an efficient way of detecting a possible frame.
+
+During **symbol alignment**, a candidate frame has already been detected by `WiFi Sync Short`. `WiFi Sync Long` can therefore process the limited synchronization window and correlate it with the known LTF sequence.
+
+The additional computational cost of matched filtering is acceptable at this stage and provides the timing precision required to correctly position the FFT window.
 ---
 
 ## 5. Code Implementation of Equation 6 (`sync_long.cc`)
-Equation 6 is implemented inside the `sync_long_impl` block (within `general_work` / `search_frame_start`):
 
-1. **Matched Filter / Cross-Correlation:** The block holds the known 64-sample complex conjugate LTF sequence (`LONG` / matched filter taps). Rather than computing scalar loops manually, it uses GNU Radio's **FIR filter / VOLK** vectorized routines (`volk_32fc_x2_dot_prod_32fc` or `fir_filter_ccc`) to compute the inner product $\sum_{k=0}^{63} s[n+k]\overline{LT}[k]$ across the synchronization window (`d_sync_length` = 320 samples) using SIMD instructions.
-2. **Magnitude and Peak Search (`arg max 3`):** For each sample index $n$ in the search window, the complex correlation magnitude is computed and stored in a list/vector of correlation results (`cor`). The algorithm then sorts or scans these correlation values to find the **three strongest local peaks** ($N_p$) and checks their relative spacing (verifying that the dominant peaks are separated by 64 samples) to confirm valid LTF detection and determine the exact frame start offset.
+Equation 6 is implemented in the `WiFi Sync Long` source code using the known Long Training Field sequence.
 
+The received samples are correlated with the known LTF reference over the synchronization window. When the received samples match the expected LTF sequence, the magnitude of the correlation becomes large and produces correlation peaks.
+
+The implementation searches these peaks and uses their relative positions to identify the repeated LTF structure. In particular, the two complete LTF repetitions are separated by approximately **64 samples**.
+
+Their positions are then used to determine the end of the preamble and consequently the beginning of the OFDM symbols.
+
+Therefore, the implementation follows the same principle as Equation 6:
+
+**received samples → correlation with the known LTF → detection of correlation peaks → precise symbol timing**
 ---
 
 ## 6. Why 64 Is Added in Expression 7
@@ -93,17 +103,18 @@ This conversion is required because GNU Radio processes sample-by-sample streams
 ---
 
 ## 8. Experimental Verification of Symbol Alignment and Stream Tags
-To practically verify the theoretical operation of symbol alignment and observe how `WiFi Sync Long` marks the start of each frame, a temporary debugging test was performed in GNU Radio Companion.
+
+To practically observe the output of `WiFi Sync Long`, a temporary debugging test was performed in GNU Radio Companion.
 
 - **Test Setup:** The output of `WiFi Sync Long` was temporarily connected to a `QT GUI Time Sink` to inspect the time-domain data flow and tag events.
-- **Observation:** As shown in our receiver's time sink output, the block successfully inserts **`wifi_start` stream tags** (marked by triangular indicators and text markers) at the exact sample index where each frame's symbol alignment is resolved and the packet begins.
+
+- **Observation:** As shown in the Time Sink, **`wifi_start` stream tags** are present at the output of `WiFi Sync Long`. These tags indicate the beginning of synchronized frames for the following receiver blocks.
 
 <div align="center">
 <img width="450" alt="Captura de pantalla (88)" src="https://github.com/user-attachments/assets/2e453e5b-c2e0-4f43-86ed-f3fe2d5d6dc1" />
 </div>
 
-- **Conclusion:** This practical test confirms that `WiFi Sync Long` successfully executes its core role: identifying precise frame boundaries using the Long Training Field, removing timing ambiguity, and annotating the sample stream so that downstream blocks can properly synchronize and process incoming OFDM symbols.
-
+- **Conclusion:** This test confirms that `WiFi Sync Long` outputs a synchronized sample stream and provides `wifi_start` tags that can be used by the downstream processing stages. The precise symbol alignment itself is obtained from the LTF matched-filtering algorithm described in the previous sections.
 ---
 
 ## 9. Summary and Relation with Next Weeks
