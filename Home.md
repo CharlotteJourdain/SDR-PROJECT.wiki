@@ -13,7 +13,7 @@ The project is based on the receiver architecture presented in the article *“A
 - [[Week 5 - Phase Offset Correction]]
 - [[Week 6 - OFDM Equalization and SIGNAL Field]]
 - [[Week 7 - Payload Decoding]]
-- Week 8 - Complete Receiver and Interoperability
+- [[Week 8 - Complete Receiver and Interoperability]]
 
 ## Current receiver
 
