@@ -876,6 +876,25 @@ Bit errors after descrambling: 0
 
 ---
 
+### Which fields of the received frames are used and how?
+
+During payload decoding and MAC parsing, the receiver relies on specific fields from both the physical-layer (PHY) framing and the recovered IEEE 802.11 MAC frame:
+
+#### 1. PHY `SIGNAL` Field (decoded prior to payload processing)
+* **`RATE` (4 bits):** Identifies the modulation and coding scheme (MCS) used for the `DATA` symbols (e.g., BPSK 1/2, QPSK 1/2). It configures the parameters `n_bpsc`, `n_cbps`, and `n_dbps` required for bit extraction, de-interleaving, and convolutional decoding.
+* **`LENGTH` (12 bits):** Specifies the length of the PSDU in bytes. `WiFi Decode MAC` uses this value together with `n_dbps` to compute how many OFDM symbols belong to the current frame (`n_sym`) and how many bytes must be extracted after descrambling.
+* **Parity bit and `RATE` validity:** Used to verify that the `SIGNAL` header was decoded reliably before trusting `RATE` and `LENGTH` to process the payload.
+
+#### 2. `DATA` Field – `SERVICE` Field
+* **`SERVICE` (16 bits at the start of `DATA`):** Its first 7 bits are set to zero before scrambling at the transmitter. After convolutional decoding, the receiver reads the first 7 scrambled `SERVICE` bits to reconstruct the 7-bit LFSR state of the descrambler so it can correctly descramble the remaining bits of the frame.
+
+#### 3. Recovered IEEE 802.11 MAC Frame Fields (processed in `WiFi Parse MAC` / CRC check)
+* **Frame Control:** Identifies the protocol version, frame type (e.g., Management, Control, Data), and subtype (such as Beacon frames).
+* **Address fields (`Address 1`, `Address 2`, `Address 3`, and `Address 4` when present):** Identify the receiver, transmitter, destination, source, and/or BSSID depending on the frame type.
+* **Sequence Control:** Provides the sequence and fragment numbers used to track frames and detect duplicates.
+* **Frame Body:** Contains the higher-layer payload or management information elements (such as the SSID in Beacon frames).
+* **FCS (Frame Check Sequence – 4 bytes):** Used to verify frame integrity via CRC-32 so corrupted frames are discarded rather than accepted as valid MAC PDUs.
+
 # 16. Conclusion
 
 During Week 7, the complete payload decoding stage of the IEEE 802.11 receiver was studied.
