@@ -134,7 +134,7 @@ Conclusions from the example:
 - It can be narrowed down using the expected frame type (ACK/CTS = 14 bytes, RTS = 20 bytes), the timing context (an ACK arrives one 16 µs SIFS after the data frame) and, above all, the **decoded SIGNAL**, which gives the exact RATE and LENGTH.
 - Duration can also rule out rates: a long burst combined with the 2,346-byte limit of a MAC frame makes the high rates impossible.
 
-## 7. Interoperability (Section 3 of the paper)
+## 7. Interoperability 
 
 ### 7.1 Summary of the paper
 
