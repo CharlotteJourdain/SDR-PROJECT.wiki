@@ -1,0 +1,7 @@
+## Interoperability (Bloessl et al.)
+
+In the reference paper (Bloessl et al., *An IEEE 802.11a/g/p OFDM Receiver for GNU Radio*, Section 3), the interoperability of the GNU Radio OFDM receiver is validated against commercial devices and prototypes across different scenarios:
+
+- **Hardware and bands:** the authors use a USRP N210 with an XCVR2450 daughterboard (2.4 GHz, 5 GHz, and 5.9 GHz) alongside Wi-Fi cards and IEEE 802.11p devices (Cohda MK2 and Unex DCMA-86P2), verifying compatibility with 802.11a (5 GHz, 20 MHz), 802.11g in pure ERP-OFDM mode (2.4 GHz, 20 MHz), and 802.11p (5.9 GHz, 10 MHz).
+- **Limitations reported in the paper:** initially, only BPSK and QPSK modulations (coding rates 1/2 and 3/4) were supported; most CTS frames were missed because the receiver remained synchronized to the preceding RTS due to piping a fixed number of samples in frame detection; and no *overruns* were reported at 20 Msps in their setup.
+- **Relation to our tests and captures:** the receiver decodes frames compatible with legacy OFDM when the signal and frequency/channel/equalization settings match, whereas formats incompatible with pure OFDM, low SNR, or mismatched parameters limit or prevent decoding. Live tests with a real access point and SDR hardware remain documented in the adapted flowgraph, complemented by analysis on `.bin` recordings.
