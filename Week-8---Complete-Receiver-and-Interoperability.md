@@ -1,7 +1,5 @@
 # Week 8 – IEEE 802.11a/g OFDM Receiver in GNU Radio: Decoding, Interoperability and Capture Analysis
 
-> **Status:** the capture analysis has been done at the level of power and preambles. Full decoding in GNU Radio (SIGNAL, FCS, Parse MAC) is still pending.
-
 ## 1. Week 8 Objectives
 
 1. **Understand the decoding process (Section 2.8 of the paper).**
