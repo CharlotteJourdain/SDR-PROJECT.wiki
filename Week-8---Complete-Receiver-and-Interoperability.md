@@ -13,6 +13,8 @@
 - 3 `.bin` captures, 20 MS/s, channel 6 (2.437 GHz). Captures analysed so far: **1 of 3** (10.00 s, 1.6 GB, fc32 format, complex float32).
 - Hardware: **ADALM-Pluto not available** at this stage.
 
+<img width="1920" height="1080" alt="Captura de pantalla (92)" src="https://github.com/user-attachments/assets/a60a0a49-b4c7-4453-a0dc-17ddb542db2b" /
+
 ## 3. What We Have Seen: Decoding Theory (Section 2.8)
 
 Decoding has two parts, linked by the SIGNAL field.
