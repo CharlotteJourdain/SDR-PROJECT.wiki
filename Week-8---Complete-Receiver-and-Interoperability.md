@@ -11,7 +11,7 @@
 - GNU Radio Companion with the gr-ieee802-11 module (GNU Radio version: ___).
 - Operating system: Windows. Python 3.14 for the analysis scripts (numpy, matplotlib).
 - 3 `.bin` captures, 20 MS/s, channel 6 (2.437 GHz). Captures analysed so far: **1 of 3** (10.00 s, 1.6 GB, fc32 format, complex float32).
-- Hardware: **ADALM-Pluto not available** at this stage.
+- Hardware: **ADALM-Pluto** 
 
 <img width="100%" alt="Captura de pantalla (92)" src="https://github.com/user-attachments/assets/2269c6b0-90de-4b6b-bc1f-e04eec108fa7" />
 
