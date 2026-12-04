@@ -111,8 +111,16 @@ The fc32 format is correct, the capture contains traffic, and there are frames t
 ### 5.4 Observations on the plots
 
 - **Clean frame (t = 676.868 ms):** flat noise around −60 dB, a clear rising edge, a stable plateau and a clean fall. It looks like a real frame and is the best candidate to decode with GNU Radio (sample 13,537,360).
+<img width="100%"  alt="trama_2" src="https://github.com/user-attachments/assets/21d46cf7-dafb-4530-95cd-2c6e02204a45" />
+
 - **Two frames separated by a SIFS (t = 677.006 ms and 677.080 ms):** after a frame of about 58 µs there is a gap in the noise of about 16 µs, which is a SIFS, and then another burst starts. This is the typical data + ACK pattern. It is a reading based on the timing pattern; it can only be confirmed by decoding the content.
+<img width="100%" alt="trama_3" src="https://github.com/user-attachments/assets/4ca352fc-2989-4910-8e39-bbfa6dbc7d95" />
+<img width="100%" alt="trama_1" src="https://github.com/user-attachments/assets/e2fe3c28-ad55-4710-b005-10e0de278e40" />
+
+
 - **~811 µs burst (t = 28.685 ms), discarded:** the power was already high 20 µs before the detected instant (no rising edge) and the envelope was almost constant, with no preamble/SIGNAL/data structure. It is more compatible with another technology (for example 802.11b DSSS/CCK) or a continuous emission. This motivated adding the rising-edge check, and it shows that the detector alone is not enough to claim that a burst is OFDM a/g.
+<img width="1300" height="520" alt="primera_trama" src="https://github.com/user-attachments/assets/fd375b61-9a04-4f8e-ba3d-a4227a0ab55d" />
+
 
 ## 6. Worked Example for 2.8 (illustrative, N_SYM = 13)
 
