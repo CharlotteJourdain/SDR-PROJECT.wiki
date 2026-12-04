@@ -82,7 +82,7 @@ File Source → Throttle → autocorrelation (delay 16, window 48, normalisation
 
 ### 5.1 Purpose of this analysis
 
-Since decoding with GNU Radio is not yet possible, this analysis answers the question from objective 2 ("are frames from a real AP visible?") and prepares Section 2.8: the on-air duration of a frame is linked to the SIGNAL through the formula in 3.4. If the duration is measured and the SIGNAL is then decoded, both can be checked against each other, which shows that the chain is understood and not just read about.
+Section 2.8: the on-air duration of a frame is linked to the SIGNAL through the formula in 3.4. If the duration is measured and the SIGNAL is then decoded, both can be checked against each other, which shows that the chain is understood and not just read about.
 
 ### 5.2 Method (Python scripts on the `.bin`)
 
