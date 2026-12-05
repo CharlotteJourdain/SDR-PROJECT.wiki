@@ -9,27 +9,26 @@ The objective of Week 8 was to bring these different elements together and valid
 According to the project guide, the main objectives of this week were to:
 
 1. Complete our understanding of the decoding process described in Section 2.8 of the reference paper.
-2. Test the complete IEEE 802.11 receiver with a **real Wi-Fi access point**.
-3. Verify that real over-the-air frames can be detected and decoded.
-4. Observe and identify the received IEEE 802.11 MAC frames.
+2. Test the IEEE 802.11 receiver with a **real Wi-Fi access point**.
+3. Verify that real over-the-air frames can be received and decoded.
+4. Observe and identify successfully decoded IEEE 802.11 MAC frames.
 5. Study the interoperability experiments presented in the reference paper and compare them with our own receiver.
 
-Two complementary approaches were used.
+Two complementary approaches were used during this week.
 
-First, previously recorded baseband captures were analysed offline. This allowed us to study frame timing and identify candidate OFDM transmissions in a controlled and repeatable way.
+First, previously recorded baseband captures were analysed offline. This allowed us to study frame timing and identify candidate OFDM transmissions using repeatable data.
 
 Then, an **ADALM-Pluto SDR** was connected directly to the GNU Radio receiver. The receiver was tuned to **5.18 GHz**, allowing us to test the complete processing chain with real over-the-air Wi-Fi transmissions.
 
-The second experiment was particularly important because it moved the project from the analysis of prerecorded samples to a complete RF receiver operating on real signals.
+The second experiment was particularly important because it moved the project from the analysis of prerecorded samples to a complete receiver operating on signals acquired directly from the RF environment.
 
 ---
 
 ## 2. Experimental Environment
 
-The Week 8 experiments used:
+The Week 8 work used:
 
-- GNU Radio Companion;
-- the `gr-ieee802-11` receiver blocks;
+- GNU Radio Companion with the `gr-ieee802-11` receiver blocks;
 - recorded complex baseband `.bin` captures for offline analysis;
 - an **ADALM-Pluto SDR** for over-the-air reception;
 - a sample rate of **20 MS/s**;
@@ -46,9 +45,11 @@ One of the main recordings analysed contained approximately **1.6 GB of complex 
   <strong>Figure 1 – Environment used for the recorded-signal analysis.</strong>
 </p>
 
-The recorded signals are useful because exactly the same samples can be analysed several times with different algorithms.
+The recorded signals are useful because exactly the same samples can be analysed several times with different algorithms and detection criteria.
 
-However, prerecorded signals do not demonstrate that the complete receiver can operate directly in a real RF environment. For this reason, the second part of Week 8 used the ADALM-Pluto as the RF source of the receiver.
+However, prerecorded signals do not demonstrate that the complete receiver can operate directly in a real RF environment.
+
+For this reason, the second part of Week 8 used the ADALM-Pluto as the RF source of the receiver.
 
 ---
 
@@ -56,24 +57,34 @@ However, prerecorded signals do not demonstrate that the complete receiver can o
 
 ### 3.1 From RF Samples to MAC Frames
 
-The detailed payload decoding operations were studied during Week 7. In Week 8, the objective was to understand how these operations fit into the **complete receiver chain**.
+The detailed payload decoding operations were studied during Week 7.
 
-The processing performed by our receiver can be summarized as follows:
+In Week 8, the objective was to relate these operations to the **complete receiver chain** and verify that the different blocks can work together on real transmissions.
+
+Our current GNU Radio receiver follows the processing chain below:
 
 | Stage | GNU Radio block | Main operation |
 |---|---|---|
 | Frame detection | Autocorrelation + WiFi Sync Short | Detects the periodic Short Training Sequence |
-| Fine synchronization | WiFi Sync Long | Refines timing and corrects frequency offset |
+| Fine synchronization | WiFi Sync Long | Refines synchronization using the Long Training Sequence |
 | OFDM demodulation | Stream to Vector + FFT | Converts 64 time-domain samples into frequency-domain subcarriers |
-| Equalization | WiFi Frame Equalizer | Corrects channel and phase effects and extracts the DATA carriers |
-| SIGNAL decoding | WiFi Frame Equalizer | Recovers RATE and LENGTH information |
-| Payload decoding | WiFi Decode MAC | Deinterleaving, convolutional decoding, depuncturing and descrambling |
-| MAC interpretation | WiFi Parse MAC | Interprets frame type, subtype, addresses and information fields |
-| Packet inspection | Wireshark Connector | Exports decoded frames for inspection |
+| Equalization | WiFi Frame Equalizer | Performs channel equalization and phase correction |
+| SIGNAL processing | WiFi Frame Equalizer / receiver metadata | Obtains the information required to decode the following DATA symbols |
+| Payload decoding | WiFi Decode MAC | Performs the operations required to recover the PSDU |
+| MAC interpretation | WiFi Parse MAC | Interprets frame type, subtype, addresses and information such as Beacon SSIDs |
+| Packet inspection | Wireshark Connector | Exports decoded MAC frames for inspection |
+
+The architecture described in the original reference paper is slightly different from the current GNU Radio implementation. In the paper, the SIGNAL field is processed by a separate block called `OFDM Decode Signal`.
+
+In our current receiver flowgraph, the same information is handled as part of the processing that provides the frame encoding and length information to `WiFi Decode MAC`.
+
+The fundamental role of the SIGNAL field remains the same: the receiver needs to know **how the following DATA field was transmitted before it can decode it correctly**.
 
 This complete chain also explains why successful frame detection alone is not sufficient.
 
-A high autocorrelation metric only indicates that the received signal contains a periodic structure compatible with the IEEE 802.11 Short Training Sequence. To obtain an actual MAC frame, synchronization, FFT processing, equalization and decoding must also succeed.
+A high autocorrelation metric only indicates that the received signal contains a periodic structure compatible with the IEEE 802.11 Short Training Sequence.
+
+To obtain an actual MAC frame, synchronization, FFT processing, equalization and payload decoding must also succeed.
 
 ---
 
@@ -89,36 +100,34 @@ The SIGNAL field contains **24 uncoded bits**:
 - 1 parity bit;
 - 6 tail bits.
 
-These 24 bits are convolutionally encoded with coding rate **1/2**, producing:
+These 24 bits are convolutionally encoded with coding rate **1/2**, producing **48 coded bits**.
 
-$$
-24 \times 2 = 48
-$$
+The 48 coded bits are BPSK-modulated and mapped onto the **48 DATA subcarriers**.
 
-coded bits.
+Therefore, the complete SIGNAL field occupies exactly **one OFDM symbol**.
 
-The 48 coded bits are BPSK-modulated and mapped onto the **48 DATA subcarriers**. Therefore, the complete SIGNAL field occupies exactly **one OFDM symbol**.
-
-The SIGNAL field is essential because the receiver cannot correctly decode the following DATA field without knowing how it was transmitted.
-
-In particular, it provides:
+The SIGNAL field is essential because it provides information about the following DATA field, in particular:
 
 - the transmission rate;
 - the payload length.
 
-These values determine the modulation, coding parameters and number of OFDM symbols that must be processed.
+The receiver uses this information to determine how many OFDM symbols must be processed and which modulation and coding parameters must be used.
+
+If the SIGNAL field cannot be decoded correctly, the receiver does not have the information required to correctly decode the rest of the frame.
 
 ---
 
 ### 3.3 Payload Decoding
 
-Once the SIGNAL field has been successfully decoded, the receiver can process the DATA field.
+Once the SIGNAL information has been successfully obtained, the receiver can process the DATA field.
 
-Several operations are required.
+The reference paper describes several successive operations.
 
-#### Demapping
+#### Demodulation
 
-The equalized constellation points are converted into coded bits according to the modulation used by the transmitter.
+`OFDM Decode MAC` receives vectors corresponding to the **48 DATA subcarriers** of an OFDM symbol.
+
+The constellation points are converted into values representing the transmitted coded bits according to the modulation scheme.
 
 The number of bits represented by each constellation point depends on the modulation:
 
@@ -129,29 +138,53 @@ The number of bits represented by each constellation point depends on the modula
 | 16-QAM | 4 |
 | 64-QAM | 6 |
 
-The receiver processes the **48 DATA subcarriers** of each OFDM symbol.
+This means that the amount of coded information carried by one OFDM symbol depends directly on the selected modulation.
 
 #### Deinterleaving
 
-At the transmitter, coded bits are interleaved before modulation.
+At the transmitter, the coded bits are interleaved before modulation.
 
-This changes their order so that consecutive coded bits are distributed across different positions in the OFDM symbol. The receiver must apply the inverse permutation before convolutional decoding.
+Interleaving changes their order so that neighbouring coded bits are distributed over different positions in the OFDM symbol.
 
-The exact deinterleaving operation and its implementation were studied in detail during Week 7.
+At the receiver, the inverse permutation must therefore be applied before convolutional decoding.
 
-#### Depuncturing and Viterbi Decoding
+The exact deinterleaving process and its dependence on the modulation were studied experimentally during Week 7.
 
-Depending on the selected coding rate, some coded bits may have been removed by puncturing.
+#### Depuncturing and Convolutional Decoding
 
-The receiver first reconstructs the corresponding sequence and then applies Viterbi decoding to recover the information bits from the convolutionally encoded sequence.
+IEEE 802.11 uses convolutional coding for error protection.
+
+For some coding rates, puncturing removes selected coded bits before transmission.
+
+At the receiver, the appropriate sequence must be reconstructed before convolutional decoding.
+
+The decoder can then recover the information bits from the coded sequence.
 
 #### Descrambling
 
 The decoded bit stream is still scrambled.
 
-The receiver reconstructs the scrambler state using the known zero bits contained at the beginning of the SERVICE field. It can then apply the corresponding descrambling sequence to recover the original payload.
+The receiver must therefore apply the inverse scrambling operation.
 
-Finally, the PSDU is reconstructed and can be passed to the MAC processing blocks.
+The reference paper explains that the first seven bits of the SERVICE field are known to be zero before scrambling.
+
+The receiver can use the corresponding received bits to determine the state required to descramble the remainder of the frame.
+
+This mechanism was also reproduced experimentally during Week 7, where the original bit sequence was successfully recovered with zero errors in the controlled scrambling/descrambling experiment.
+
+#### Output
+
+After the decoding operations are complete, the PSDU is reconstructed and passed to the following GNU Radio blocks.
+
+`WiFi Parse MAC` can then interpret the IEEE 802.11 MAC header and identify information such as:
+
+- frame type;
+- frame subtype;
+- MAC addresses;
+- sequence information;
+- SSID for Beacon frames.
+
+This final step connects the physical-layer receiver to information that can be interpreted at MAC level.
 
 ---
 
@@ -159,11 +192,11 @@ Finally, the PSDU is reconstructed and can be passed to the MAC processing block
 
 ### 4.1 Purpose of the Offline Analysis
 
-Before performing the live RF experiment, the recorded signals were analysed in Python.
+Before performing the OTA experiment with the PlutoSDR, recorded signals were analysed in Python.
 
-The objective was to determine whether the structure predicted by the IEEE 802.11 OFDM specification could be observed directly in the samples.
+The objective was to determine whether the structure expected from IEEE 802.11 OFDM transmissions could be observed directly in the samples.
 
-In particular, we investigated:
+In particular, the analysis investigated:
 
 - short-preamble periodicity;
 - possible OFDM frame starts;
@@ -171,29 +204,29 @@ In particular, we investigated:
 - frame duration;
 - separation between consecutive transmissions.
 
-This analysis also helped illustrate an important limitation already observed during the first weeks:
+This analysis also illustrates an important limitation already observed during the first weeks:
 
 **not every autocorrelation detection corresponds to a valid IEEE 802.11 frame.**
+
+The offline analysis therefore progressively applied stricter conditions to distinguish simple autocorrelation detections from more convincing OFDM frame candidates.
 
 ---
 
 ### 4.2 Detection Method
 
-The offline analysis followed these steps:
+The offline analysis followed these main steps:
 
-1. Read the complex `fc32` samples at **20 MS/s**.
-2. Compute the short-preamble autocorrelation using:
-   - delay = 16 samples;
-   - window = 48 samples.
+1. Read the complex `fc32` recording at **20 MS/s**.
+2. Compute the short-preamble autocorrelation using a delay of **16 samples** and a correlation window of **48 samples**.
 3. Search for sufficiently long correlation plateaus.
 4. Search for the **64-sample periodicity** associated with the Long Training Sequence.
-5. Check whether a clear rising edge exists before the candidate frame.
-6. Estimate the burst duration.
-7. Relate the measured duration to the expected IEEE 802.11 OFDM symbol structure.
+5. Check whether a clear rising edge exists before the candidate transmission.
+6. Measure the burst duration.
+7. Compare the observed timing with the expected IEEE 802.11 OFDM frame structure.
 
-The rising-edge condition was useful because a high autocorrelation value can also occur inside a longer active transmission.
+The rising-edge condition was important because a high autocorrelation value can also occur while another transmission is already active.
 
-Combining several criteria therefore gives a more reliable indication than using the short-preamble correlation alone.
+Therefore, autocorrelation alone is useful for detecting possible frames, but additional conditions are necessary to obtain more reliable candidates.
 
 ---
 
@@ -207,18 +240,20 @@ The main results obtained from the first recording were:
 | Duration | 10.00 s |
 | Format | fc32 |
 | Maximum amplitude | 0.0938 |
-| Mean power | $2.854\times10^{-4}$ |
-| Estimated noise floor | approximately $1.25\times10^{-5}$ to $1.65\times10^{-5}$ |
+| Mean power | 2.854 × 10^-4 |
+| Estimated noise floor | approximately 1.25 × 10^-5 to 1.65 × 10^-5 |
 | 4 µs blocks above threshold | 21.72 % |
 | Autocorrelation plateau candidates | ~4,930 |
 | Candidates starting from silence | 725 |
 | Candidates also confirmed by the long preamble | **162** |
 
-The large difference between approximately 4,930 autocorrelation candidates and 162 stricter candidates is significant.
+The difference between approximately **4,930 initial autocorrelation candidates** and **162 stricter candidates** is significant.
 
 It demonstrates that the short-preamble metric is useful for detecting possible transmissions but is not sufficient by itself to guarantee that a complete valid OFDM frame is present.
 
-The 162 candidates should therefore be considered a **lower bound obtained with strict criteria**, rather than an exact number of IEEE 802.11 frames.
+The 162 detections should therefore be interpreted as a **lower bound obtained with strict detection criteria**, rather than as an exact number of IEEE 802.11 frames.
+
+The different examples below help explain why these additional criteria were necessary.
 
 ---
 
@@ -232,13 +267,19 @@ Figure 2 shows one of the clearest candidate IEEE 802.11 OFDM transmissions foun
   <strong>Figure 2 – Example of a clean candidate OFDM frame detected in the recorded baseband signal.</strong>
 </p>
 
-The annotations inside this figure were produced during the initial offline analysis. The important information is the evolution of the received signal around the candidate frame.
+The important information in this figure is the evolution of the received signal around the candidate frame.
 
-Before the transmission, the signal remains close to the estimated noise floor. A clear transition then appears when the transmission starts, followed by a region with significantly higher received power. At the end of the burst, the signal returns close to the noise level.
+Before the transmission, the received signal remains close to the estimated noise floor.
 
-This behaviour is consistent with an isolated wireless transmission:
+A clear transition is then visible when the transmission begins. The received power increases and remains significantly above the noise level during the burst.
 
-**noise → beginning of transmission → active signal → end of transmission → noise**
+At the end of the transmission, the signal returns close to the noise floor.
+
+The observed evolution can therefore be summarized as:
+
+`noise → beginning of transmission → active signal → end of transmission → noise`
+
+This behaviour is consistent with an isolated wireless transmission.
 
 The clear transition at the beginning is particularly useful.
 
@@ -246,15 +287,17 @@ During the offline analysis, many autocorrelation detections occurred while the 
 
 For this reason, the presence of a clear rising edge was used as an additional criterion when selecting candidate frames.
 
-However, Figure 2 alone does not prove that the burst is a valid IEEE 802.11 frame. It only shows that its temporal structure is compatible with one.
+However, Figure 2 alone does **not** prove that the burst is a valid IEEE 802.11 frame.
+
+It only shows that its temporal structure is compatible with one.
 
 Final confirmation requires the synchronization and decoding stages of the complete receiver.
 
 ---
 
-### 4.5 Two Candidate Frames Separated by a Short Inter-Frame Interval
+### 4.5 Two Candidate Frames Separated by a Short Interval
 
-A second interesting situation was observed around **677.006 ms and 677.080 ms**.
+Another interesting situation was observed around **677.006 ms and 677.080 ms**.
 
 In this case, two distinct transmissions appear close to each other.
 
@@ -278,21 +321,25 @@ The short separation between the two bursts is interesting because IEEE 802.11 u
 
 In particular, the **Short Interframe Space (SIFS)** is used when a response must follow a previous frame with high priority.
 
-At 20 MS/s, a SIFS of approximately 16 µs corresponds to:
+For the 20 MS/s sample rate used in our project:
 
-$$
-16\,\mu s \times 20\,\text{MS/s} = 320 \text{ samples}
-$$
+```text
+16 µs × 20 MS/s = 320 samples
+```
 
-The observed timing is therefore compatible with the type of short separation that can occur between related IEEE 802.11 transmissions, for example between a DATA frame and its ACK.
+Therefore, a 16 µs SIFS corresponds to approximately **320 samples**.
 
-Nevertheless, we cannot conclude from these plots alone that the two bursts are specifically DATA and ACK frames.
+The observed timing is compatible with the type of short separation that can occur between related IEEE 802.11 transmissions, for example between a DATA frame and an ACK.
 
-The figures only show their timing and received power. Their exact MAC type can only be determined after successful decoding.
+However, the waveform alone does not provide enough information to identify the exact MAC frame types.
 
-This distinction is important because, later in the OTA experiment, the complete receiver actually allowed us to identify decoded frames as **Beacon, ACK, RTS and Block ACK** frames.
+We therefore cannot conclude from Figures 3 and 4 alone that the two bursts are specifically DATA and ACK frames.
 
-The offline analysis therefore provides useful physical-layer evidence, while the complete GNU Radio receiver provides MAC-layer confirmation.
+The figures provide **timing evidence**, while the exact MAC type requires successful decoding.
+
+This distinction became particularly clear during the OTA experiment, where the complete receiver actually allowed us to identify decoded frames as Beacon, ACK, RTS and Block ACK frames.
+
+The offline analysis therefore provides useful physical-layer observations, while the complete GNU Radio receiver provides MAC-layer confirmation.
 
 ---
 
@@ -308,68 +355,71 @@ Figure 5 shows an example of a much longer burst, with a duration of approximate
   <strong>Figure 5 – Example of a long burst rejected by the stricter OFDM-frame detection criteria.</strong>
 </p>
 
-Unlike the clean candidate shown in Figure 2, the signal is already active before the detected position. There is no clear transition from the noise floor to the beginning of a new transmission.
+Unlike the clean candidate shown in Figure 2, the signal is already active before the detected position.
+
+There is no clear transition from the noise floor to the beginning of a new transmission.
 
 This is important because the short-preamble detector is based on periodicity.
 
 A high autocorrelation value indicates that a repeated structure is present, but it does **not automatically mean that the receiver has found the beginning of a valid IEEE 802.11 frame**.
 
-The detection may occur:
-
-- inside an already active transmission;
-- on another periodic wireless signal;
-- because of interference;
-- or on a signal that does not satisfy the remaining IEEE 802.11 synchronization conditions.
+The detection may occur inside an already active transmission or on a signal that does not satisfy the remaining IEEE 802.11 synchronization conditions.
 
 For this reason, this candidate was rejected by the stricter offline analysis.
 
-This example illustrates why the complete receiver requires several successive validation stages:
+This example illustrates why the complete receiver requires several successive stages:
 
-**Short-preamble detection → Long Training Sequence synchronization → FFT → SIGNAL decoding → payload decoding**
+`Short-preamble detection → Long Training Sequence synchronization → FFT → SIGNAL processing → payload decoding`
 
 A candidate that passes only the first stage cannot yet be considered a successfully decoded Wi-Fi frame.
 
-This also explains the difference observed in our offline statistics:
+This also helps explain the progressive reduction observed in the offline statistics:
 
-- approximately **4,930** autocorrelation plateau candidates;
-- **725** candidates beginning from a low-power region;
-- only **162** candidates also satisfying the stricter long-preamble criteria.
+```text
+Autocorrelation plateau candidates:        ~4930
+Candidates starting from silence:            725
+Candidates confirmed by stricter criteria:   162
+```
 
-The progressive reduction is expected because each additional condition removes detections that do not sufficiently match the expected IEEE 802.11 OFDM structure.
+Each additional condition removes detections that do not sufficiently match the expected IEEE 802.11 OFDM structure.
 
 ---
 
 ### 4.7 Frame Duration and the SIGNAL Field
 
-The duration of an IEEE 802.11a/g OFDM frame can be written as:
+The duration of an IEEE 802.11a/g OFDM frame can be expressed as:
 
-$$
-T = 16\,\mu s + 4\,\mu s + 4\,\mu s \times N_{SYM}
-$$
+```text
+T = 16 µs + 4 µs + 4 µs × N_SYM
+```
+
+or equivalently:
+
+```text
+T = 20 µs + 4 µs × N_SYM
+```
 
 where:
 
 - 16 µs corresponds to the preamble;
 - 4 µs corresponds to the SIGNAL OFDM symbol;
-- each DATA OFDM symbol lasts 4 µs.
+- each DATA OFDM symbol lasts 4 µs;
+- `N_SYM` is the number of DATA OFDM symbols.
 
 The number of DATA symbols is:
 
-$$
-N_{SYM} =
-\left\lceil
-\frac{16 + 8L + 6}{N_{DBPS}}
-\right\rceil
-$$
+```text
+N_SYM = ceil((16 + 8L + 6) / N_DBPS)
+```
 
 where:
 
-- $L$ is the PSDU length in bytes;
-- $N_{DBPS}$ is the number of DATA bits per OFDM symbol.
+- `L` is the PSDU length in bytes;
+- `N_DBPS` is the number of DATA bits per OFDM symbol.
 
 The standard values are:
 
-| Rate | Modulation and coding | $N_{DBPS}$ |
+| Rate | Modulation and coding | N_DBPS |
 |---:|---|---:|
 | 6 Mbps | BPSK 1/2 | 24 |
 | 9 Mbps | BPSK 3/4 | 36 |
@@ -382,68 +432,68 @@ The standard values are:
 
 For example, for a 100-byte payload transmitted at 36 Mbps:
 
-$$
-N_{SYM}
-=
-\left\lceil
-\frac{16+8(100)+6}{144}
-\right\rceil
-=
-6
-$$
+```text
+N_SYM = ceil((16 + 8×100 + 6) / 144)
+      = ceil(822 / 144)
+      = 6
+```
 
-and therefore:
+Therefore:
 
-$$
-T = 20 + 4(6)=44\,\mu s
-$$
+```text
+T = 20 µs + 4 µs × 6
+  = 44 µs
+```
 
 This calculation is useful for interpreting the recorded waveforms.
 
-However, **frame duration alone cannot uniquely determine the transmission rate**. Several combinations of RATE and LENGTH can produce the same number of OFDM symbols.
+However, **frame duration alone cannot uniquely determine the transmission rate**.
+
+Several combinations of RATE and LENGTH can produce the same number of OFDM symbols.
 
 The SIGNAL field is therefore required to determine the actual transmission parameters.
 
 ---
 
-### 4.8 Worked Example: $N_{SYM}=13$
+### 4.8 Worked Example with 13 DATA Symbols
 
 Suppose that a burst duration of **72 µs** is measured.
 
 Using the frame-duration equation:
 
-$$
-N_{SYM}=\frac{72-20}{4}=13
-$$
+```text
+N_SYM = (72 - 20) / 4
+      = 13
+```
 
-Therefore, the frame contains 13 DATA OFDM symbols.
+Therefore, the frame contains **13 DATA OFDM symbols**.
 
 However, this information alone does not determine the transmission rate.
 
-Depending on the modulation and coding scheme, several payload lengths are compatible with 13 OFDM symbols:
+Depending on the modulation and coding scheme, several PSDU lengths are compatible with 13 OFDM symbols:
 
-| Rate | $N_{DBPS}$ | Compatible length (bytes) |
+| Rate | N_DBPS | Compatible PSDU length |
 |---:|---:|---:|
-| 6 Mbps | 24 | 34–36 |
-| 9 Mbps | 36 | 52–55 |
-| 12 Mbps | 48 | 70–75 |
-| 18 Mbps | 72 | 106–114 |
-| 24 Mbps | 96 | 142–153 |
-| 36 Mbps | 144 | 214–231 |
-| 48 Mbps | 192 | 286–309 |
-| 54 Mbps | 216 | 322–348 |
+| 6 Mbps | 24 | 34–36 bytes |
+| 9 Mbps | 36 | 52–55 bytes |
+| 12 Mbps | 48 | 70–75 bytes |
+| 18 Mbps | 72 | 106–114 bytes |
+| 24 Mbps | 96 | 142–153 bytes |
+| 36 Mbps | 144 | 214–231 bytes |
+| 48 Mbps | 192 | 286–309 bytes |
+| 54 Mbps | 216 | 322–348 bytes |
 
 This illustrates an important point:
 
 **frame duration alone does not identify the transmission rate.**
 
-Timing can reduce the possible combinations, but the **decoded SIGNAL field provides the actual RATE and LENGTH information** required by the receiver.
+Timing can reduce the possible combinations, but the decoded SIGNAL information provides the actual RATE and LENGTH required by the receiver.
 
 ---
 
 ## 5. Real Over-the-Air Reception with ADALM-Pluto
 
-The most important experiment of Week 8 was the transition from recorded samples to a **real RF source**.
+The most important Week 8 experiment was the transition from recorded samples to a **real RF source**.
 
 The File Source used during the previous experiments was replaced by an **ADALM-Pluto SDR Source**.
 
@@ -456,13 +506,14 @@ The receiver was configured as follows:
 | RF bandwidth | **20 MHz** |
 | Sync Short threshold | **0.56** |
 | Correlation window | **48 samples** |
+| Minimum plateau | **2** |
 | Sync Long length | **320 samples** |
 
 The complete processing chain became:
 
 `ADALM-Pluto → Frame Detection → WiFi Sync Short → WiFi Sync Long → Stream to Vector → FFT → WiFi Frame Equalizer → WiFi Decode MAC → WiFi Parse MAC → Wireshark Connector`
 
-This configuration allowed the same receiver studied during the previous weeks to operate directly on samples acquired from the RF environment.
+This configuration allowed the same synchronization and decoding stages studied during the previous weeks to operate directly on samples acquired from the RF environment.
 
 ---
 
@@ -474,21 +525,30 @@ This configuration allowed the same receiver studied during the previous weeks t
   <strong>Figure 6 – Final GNU Radio receiver used for over-the-air reception with the ADALM-Pluto.</strong>
 </p>
 
-The synchronization and decoding blocks themselves were not replaced.
+The main difference compared with the previous recorded-signal experiments is the source of the samples.
 
-The main difference is the source of the samples: instead of reading a previously recorded binary file, the samples now come directly from the PlutoSDR.
+Instead of reading samples from a binary file, the samples now come directly from the PlutoSDR.
 
-This provides an end-to-end test of the complete receiver.
+The remaining receiver chain is still responsible for:
 
-If one of the synchronization or decoding stages fails, no valid MAC frame will appear at the output. Successfully recovering a valid Beacon and its SSID therefore represents a much stronger validation than observing only the detector metric.
+- frame detection;
+- synchronization;
+- FFT processing;
+- equalization;
+- payload decoding;
+- MAC parsing.
+
+This provides an **end-to-end test of the complete receiver**.
+
+If one of these stages fails, no valid MAC information will appear at the output.
+
+Successfully recovering a valid Beacon and its SSID therefore represents a much stronger validation than observing only an autocorrelation peak.
 
 ---
 
 ### 5.2 Successful Decoding of a Real Access Point
 
-The receiver was run at **5.18 GHz**.
-
-Real IEEE 802.11 frames were successfully decoded from the received RF signal.
+The receiver was run at **5.18 GHz** and successfully decoded real IEEE 802.11 frames transmitted by nearby devices.
 
 One particularly clear result was:
 
@@ -505,19 +565,21 @@ SSID: Vodafone-AC73F7
   <strong>Figure 7 – Successful OTA decoding of a Beacon frame at 5.18 GHz. The receiver extracted the SSID Vodafone-AC73F7.</strong>
 </p>
 
-This result demonstrates successful operation of the **entire receiver**, not only frame detection.
+This result demonstrates successful operation of the **complete receiver**, not only frame detection.
 
-For the SSID to appear correctly, the receiver must have successfully performed:
+For the SSID to appear correctly, the received signal must successfully pass through the complete processing chain:
 
-**RF reception → frame detection → synchronization → FFT → channel equalization → PHY decoding → MAC parsing**
+`RF reception → frame detection → synchronization → FFT → channel equalization → PHY decoding → MAC parsing`
 
 The recovered SSID therefore provides direct evidence that meaningful information transmitted by a real access point reached the MAC layer correctly.
 
-It also directly answers the Week 8 question of whether the receiver can see frames transmitted by a real access point.
+It also directly answers the main Week 8 experimental question:
+
+**Yes, the receiver can receive and decode frames from a real Wi-Fi access point.**
 
 ---
 
-### 5.3 Inspection of the Decoded Frames in Wireshark
+### 5.3 Inspection of Decoded Frames in Wireshark
 
 The output of `WiFi Parse MAC` was connected to a `Wireshark Connector`.
 
@@ -544,41 +606,47 @@ In the offline analysis, a burst could only be classified as a **candidate OFDM 
 
 Here, the complete receiver reconstructs valid MAC frames whose fields can be interpreted by a standard network-analysis application.
 
-Therefore, the Wireshark capture provides additional confirmation that the complete PHY and MAC decoding chain is working.
+Therefore, the Wireshark capture provides additional confirmation that the complete receiver is producing interpretable IEEE 802.11 MAC frames.
+
+For this Week 8 experiment, the decoded frames were written to the PCAP output and then inspected in Wireshark. A live Wireshark display can be considered separately for the final demonstration.
 
 ---
 
 ## 6. Influence of the ADALM-Pluto RX Gain
 
-Once OTA reception was working, we investigated how one physical receiver parameter affects decoding performance: the **ADALM-Pluto RX gain**.
+Once OTA reception was working, the influence of a physical receiver parameter was investigated: the **ADALM-Pluto RX gain**.
 
-Unlike multiplying a prerecorded signal digitally, changing this parameter modifies the actual RF gain applied by the receiver hardware before the samples are processed by GNU Radio.
+This experiment is different from digitally multiplying a prerecorded signal.
+
+Changing the Pluto RX gain modifies the actual RF receive gain before the samples are processed by the GNU Radio receiver.
 
 ---
 
 ### 6.1 Experimental Protocol
 
-The following parameters were kept constant:
+To make the comparison meaningful, the main receiver parameters were kept constant:
 
 - center frequency: **5.18 GHz**;
 - sample rate: **20 MS/s**;
-- threshold: **0.56**;
+- Sync Short threshold: **0.56**;
 - correlation window: **48 samples**;
+- same receiver flowgraph;
 - same Pluto position;
-- same access point;
-- same receiver flowgraph.
+- same access point.
 
-Only the RX gain was modified.
+Only the Pluto RX gain was modified.
 
-The tested values were:
+The tested gain values were:
 
-$$
-0,\;10,\;20,\;30,\;40,\;50,\;60\text{ dB}
-$$
+```text
+0, 10, 20, 30, 40, 50 and 60 dB
+```
 
 Each configuration was measured for exactly **30 seconds**.
 
-Using the same measurement duration was important because Wi-Fi traffic changes continuously. Counts obtained from acquisitions of different durations would not provide a fair comparison.
+Using the same measurement duration was important because Wi-Fi traffic changes continuously.
+
+Measurements performed over different durations would therefore not provide a fair comparison.
 
 ---
 
@@ -586,30 +654,32 @@ Using the same measurement duration was important because Wi-Fi traffic changes 
 
 Two values were extracted from each PCAP capture:
 
-- total number of decoded frames;
-- number of Beacon frames transmitted by `Vodafone-AC73F7`.
+1. the total number of decoded frames;
+2. the number of Beacon frames transmitted by `Vodafone-AC73F7`.
 
 The second value was selected as the main comparison metric.
 
-The total number of decoded frames depends strongly on the instantaneous activity of every nearby Wi-Fi device. A busy 30-second period can therefore contain many more frames even if the receiver configuration itself is not better.
+The total number of decoded frames depends strongly on the instantaneous activity of every nearby Wi-Fi device.
 
-In contrast, following the **same frame type from the same access point** gives a more consistent indication of decoding performance.
+For example, one 30-second period may contain considerably more traffic than another even if the receiver configuration has not improved.
 
-For this reason, the Vodafone Beacon count is used as the main result of this experiment.
+Following the **same frame type from the same access point** provides a more consistent comparison.
+
+For this reason, the number of Vodafone Beacon frames is used as the main result of the gain experiment.
 
 ---
 
 ### 6.3 RX Gain Results
 
-| RX Gain (dB) | All decoded frames | Vodafone Beacons / 30 s |
+| RX Gain | All decoded frames | Vodafone Beacons / 30 s |
 |---:|---:|---:|
-| 0 | 162 | 0 |
-| 10 | 21 | 2 |
-| 20 | 2572 | 41 |
-| 30 | 1010 | 47 |
-| 40 | 984 | **48** |
-| 50 | 107 | 41 |
-| 60 | 51 | 37 |
+| 0 dB | 162 | 0 |
+| 10 dB | 21 | 2 |
+| 20 dB | 2572 | 41 |
+| 30 dB | 1010 | 47 |
+| 40 dB | 984 | **48** |
+| 50 dB | 107 | 41 |
+| 60 dB | 51 | 37 |
 
 <p align="center">
   <img width="85%" alt="Influence of Pluto RX gain" src="https://github.com/user-attachments/assets/9805ec90-1b57-4a54-b4f2-d6c331ecf837" />
@@ -621,96 +691,101 @@ The effect of the RF gain is clearly visible.
 
 At **0 dB**, no Beacon from the selected access point was successfully decoded.
 
-At 10 dB, only two were decoded.
+At **10 dB**, only two Vodafone Beacons were decoded.
 
-Increasing the gain to 20 dB produced a large improvement, with 41 decoded Beacons.
+Increasing the gain to **20 dB** produced a large improvement, with 41 decoded Beacons.
 
 The results remained high around 30–40 dB:
 
-- 30 dB → 47 Beacons;
-- 40 dB → **48 Beacons**.
+```text
+30 dB → 47 Beacons
+40 dB → 48 Beacons
+```
 
-The highest measured value was therefore obtained at **40 dB**.
+The highest measured value in this experiment was therefore obtained at **40 dB**, with 48 Vodafone Beacons decoded in 30 seconds.
 
 However, increasing the gain further did not improve the result:
 
-- 50 dB → 41 Beacons;
-- 60 dB → 37 Beacons.
+```text
+50 dB → 41 Beacons
+60 dB → 37 Beacons
+```
 
 The experiment therefore shows that increasing RF gain does **not necessarily produce a continuous improvement** in successful decoding.
 
-Under our experimental conditions, the best region was approximately **30–40 dB**.
+Under our experimental conditions, the best measured region was approximately **30–40 dB**.
 
-This does not mean that 40 dB is a universal optimum. The appropriate gain depends on the received signal strength, the position of the receiver, interference and the RF environment.
+This does not mean that 40 dB is a universal optimum.
+
+The appropriate gain depends on the received signal strength, the position of the receiver, interference and the RF environment.
 
 ---
 
 ## 7. Additional OTA Validation of the Correlation Window
 
-### 7.1 Why Revisit the Window Size?
+### 7.1 Relation with the Previous Window Study
 
-The influence of the correlation window `window_size` was already introduced and studied during **Week 1**, when we analysed the frame-detection metric.
+The influence of the correlation window `window_size` was already introduced earlier in the project when studying the frame-detection metric.
 
 The window determines how many samples are used when evaluating the repeated short-preamble structure.
 
-However, the previous work mainly focused on understanding the detector itself.
+In Week 8, we revisited this parameter for a different purpose.
 
-Now that the complete receiver works over the air, we decided to revisit this parameter using the **real ADALM-Pluto receiver**.
+Instead of looking only at the detector metric, we tested different window sizes with the **complete OTA receiver using the ADALM-Pluto**.
 
-This is therefore not a replacement for the Week 1 analysis.
+The objective was therefore to observe whether the choice of correlation window affects the final number of successfully decoded MAC frames.
 
-Instead, it provides an additional practical validation of the same parameter at the level of the **complete end-to-end receiver**.
+This experiment complements the earlier study rather than replacing it.
 
-Our reference value throughout the project was:
+Our reference value throughout most of the project was:
 
-$$
-N_{Win}=48
-$$
-
-samples.
+```text
+window_size = 48 samples
+```
 
 ---
 
 ### 7.2 Role of the Correlation Window
 
-The short training sequence contains a periodic structure with a period of 16 samples at 20 MS/s.
+At the 20 MS/s sample rate used by the receiver, the IEEE 802.11 Short Training Sequence presents a periodic structure corresponding to a delay of **16 samples**.
 
-The detector compares the received signal with a delayed version of itself and averages the correlation over a finite window.
+The frame detector compares the received signal with a delayed version of itself and evaluates this periodicity over a finite window.
 
-The value of `window_size` therefore controls the amount of information used to estimate this correlation.
+The value of `window_size` therefore controls the number of samples contributing to the correlation estimate.
 
-If the window is too short, the detector uses fewer samples and the metric may become less robust.
+If the window is too short, fewer samples contribute to the metric and detection can become less robust.
 
-A larger window averages over more samples and can provide a more stable estimate.
+Using a larger window averages the correlation over more samples.
 
-However, increasing the window indefinitely does not necessarily improve the complete receiver. The detector must still correctly identify the beginning of the frame and provide suitable timing information to the following synchronization stages.
+However, increasing the window indefinitely does not necessarily improve the complete receiver.
 
-The objective of the OTA experiment was therefore to observe how different window sizes affect the **final number of successfully decoded MAC frames**, rather than only the detector metric.
+The detector must still provide useful timing information to the following synchronization stages.
+
+For this reason, the most relevant metric in this OTA experiment is not simply the autocorrelation value, but the number of frames that are **successfully decoded after passing through the complete receiver**.
 
 ---
 
 ### 7.3 Experimental Protocol
 
-To isolate the influence of the window size, all other important parameters were kept constant:
+To isolate the influence of `window_size`, the other important parameters were kept constant:
 
 - center frequency: **5.18 GHz**;
 - Pluto RX gain: **40 dB**;
 - sample rate: **20 MS/s**;
-- detection threshold: **0.56**;
+- Sync Short threshold: **0.56**;
 - minimum plateau: **2**;
+- same receiver flowgraph;
 - same access point;
 - same Pluto position;
 - measurement duration: **30 seconds per configuration**.
 
 The tested window sizes were:
 
-$$
-16,\;32,\;48,\;64,\;80
-$$
+```text
+16, 32, 48, 64 and 80 samples
+```
 
-samples.
-
-As for the gain experiment, the number of decoded `Vodafone-AC73F7` Beacon frames was used as the main comparison metric.
+As in the gain experiment, the number of decoded `Vodafone-AC73F7` Beacon frames was used as the main comparison metric.
 
 ---
 
@@ -724,54 +799,65 @@ As for the gain experiment, the number of decoded `Vodafone-AC73F7` Beacon frame
 | 64 | 1220 | 36 |
 | 80 | 1396 | 48 |
 
-The result for **16 samples** is particularly clear: no frames were successfully decoded during the 30-second acquisition.
+The result for **16 samples** is particularly clear.
 
-This indicates that, in our OTA configuration, such a short correlation window did not provide sufficiently robust frame detection for the rest of the receiver chain.
+No frames were successfully decoded during the 30-second acquisition.
 
-Increasing the window to 32 samples strongly improved the result, with 44 decoded Vodafone Beacons.
+In our OTA configuration, this window was therefore not sufficient to obtain successful end-to-end decoding.
+
+Increasing the window to **32 samples** strongly improved the result, with 44 Vodafone Beacons decoded.
 
 The highest number of Beacons from the selected access point was obtained with:
 
-$$
-\boxed{N_{Win}=48}
-$$
+```text
+window_size = 48 samples
+```
 
-with **52 successfully decoded Beacons in 30 seconds**.
+with **52 successfully decoded Vodafone Beacons in 30 seconds**.
 
 This is particularly interesting because 48 samples is also the reference value that had been used throughout most of the project.
 
-At 64 samples, the number decreased to 36 Beacons, while 80 samples produced 48 Beacons.
+At **64 samples**, the number decreased to 36 Beacons.
 
-Therefore, the experiment does not show that increasing the window continuously improves performance.
+At **80 samples**, 48 Beacons were decoded.
 
-Instead, it confirms that the correlation window represents a trade-off and that **48 samples provided the best result among the tested values under our experimental conditions**.
+The experiment therefore does not show that increasing the window continuously improves performance.
+
+Instead, it confirms that the correlation window represents a trade-off.
+
+Among the tested values and under our experimental conditions, **48 samples produced the highest Vodafone Beacon count**.
 
 The total number of decoded frames should again be interpreted carefully.
 
-For example, 80 samples produced more total decoded frames than 48 samples, but fewer Beacons from the selected access point.
+For example:
 
-This is why the controlled Beacon metric is more useful for comparing the different configurations.
+```text
+window 48 → 970 total frames, 52 Vodafone Beacons
+window 80 → 1396 total frames, 48 Vodafone Beacons
+```
+
+If only the total number of frames were considered, window 80 could appear better.
+
+However, the total frame count also depends on the activity of all surrounding devices.
+
+Using the same Beacon source gives a more controlled comparison.
 
 ---
 
-### 7.5 Relation with the Week 1 Analysis
+### 7.5 Interpretation of the Window Experiment
 
-The Week 1 experiment helped us understand the role of `window_size` in the mathematical frame-detection metric.
+The earlier window study and the Week 8 OTA experiment examine the same parameter at two different levels.
 
-The Week 8 OTA experiment provides a complementary result.
-
-It shows that changing the window does not only change the detector output: it can also affect the final number of frames that successfully pass through **all subsequent receiver stages**.
-
-The two experiments therefore address the same parameter at two different levels:
-
-| Week 1 | Week 8 |
+| Earlier window study | Week 8 OTA validation |
 |---|---|
-| Study of the frame-detection metric | End-to-end OTA receiver validation |
-| Recorded signal | Real RF signal with PlutoSDR |
-| Effect on autocorrelation behaviour | Effect on successfully decoded MAC frames |
-| Understanding the detector | Validating the complete receiver |
+| Focus on frame detection | Focus on complete receiver |
+| Study the autocorrelation behaviour | Study successfully decoded MAC frames |
+| Understand the role of the window | Evaluate its practical impact |
+| Detection-level analysis | End-to-end OTA validation |
 
-This additional experiment therefore confirms the practical importance of the window-size parameter while remaining consistent with the work already performed during Week 1.
+The OTA experiment therefore provides an additional practical validation of the correlation-window parameter.
+
+It shows that a parameter chosen at the frame-detection stage can influence whether a transmission successfully reaches the final MAC decoding stage.
 
 ---
 
@@ -779,29 +865,39 @@ This additional experiment therefore confirms the practical importance of the wi
 
 ### 8.1 Interoperability in the Reference Paper
 
-The reference paper evaluates the receiver with real IEEE 802.11a/g/p transmitters in order to verify interoperability.
+The project guide asks us to read the interoperability part of the reference paper.
 
-This is an important validation step because a receiver that works only with artificially generated or prerecorded samples is not necessarily able to decode transmissions produced by real hardware.
+The supplied paper numbers this part **Section 3 – Interoperability**, although the course guide refers to it as Section 8.
 
-For IEEE 802.11g operating in pure OFDM mode, the authors report receiving several kinds of frames, including:
+The objective of the interoperability experiments in the paper is to verify that the GNU Radio OFDM receiver can process frames transmitted by **real IEEE 802.11 devices**, rather than only artificial test signals.
+
+The authors used an Ettus USRP N210 with an XCVR2450 RF front-end.
+
+For IEEE 802.11g operating in pure OFDM mode, they report receiving several kinds of frames, including:
 
 - management frames such as Beacons;
 - data frames;
 - control frames such as RTS.
 
-The receiver was also tested with **IEEE 802.11a at 5 GHz and 20 MHz bandwidth**, where captured radio packets could also be decoded.
+The receiver was also tested with **IEEE 802.11a at 5 GHz and 20 MHz bandwidth**.
 
-The paper additionally discusses IEEE 802.11p operation with a reduced 10 MHz bandwidth.
+The authors report that the captured radio packets could also be decoded in this configuration.
 
-The main objective of these experiments is therefore to demonstrate that the GNU Radio implementation can process frames transmitted by real IEEE 802.11 devices.
+The historical implementation described in the 2013 paper supported BPSK and QPSK with coding rates 1/2 and 3/4, and the authors verified the four corresponding encoding schemes.
+
+The paper also reports that the receiver could process a 20 MS/s input without input-buffer overruns during these tests.
+
+One limitation mentioned in the paper concerns frame detection: because the implementation forwarded a fixed number of samples after a detection, some CTS frames could be missed while the receiver was still synchronized to the preceding RTS.
+
+The interoperability experiments therefore demonstrate both the practical operation of the receiver and some of the limitations of the implementation described in the paper.
 
 ---
 
-### 8.2 Comparison with Our Receiver
+### 8.2 Comparison with Our OTA Experiment
 
-Our Week 8 experiment follows the same general principle.
+Our Week 8 experiment follows the same general objective.
 
-The reference implementation used an Ettus USRP platform, while our experiment used an **ADALM-Pluto SDR**.
+Instead of an Ettus USRP N210, our receiver uses an **ADALM-Pluto SDR** as the RF front-end.
 
 Our receiver was configured with:
 
@@ -809,32 +905,34 @@ Our receiver was configured with:
 - RF bandwidth: **20 MHz**;
 - sample rate: **20 MS/s**.
 
-The complete GNU Radio processing chain successfully decoded real transmissions.
+The complete GNU Radio processing chain successfully decoded real transmissions from nearby Wi-Fi devices.
 
-The frames observed included:
+The decoded frames observed in Wireshark included:
 
-- Beacon;
-- ACK;
-- RTS;
-- Block ACK.
+- Beacon frames;
+- ACK frames;
+- RTS frames;
+- Block ACK frames.
 
 In addition, the SSID `Vodafone-AC73F7` was successfully recovered from a real Beacon frame.
 
-This result provides experimental evidence that our complete receiver can operate with real Wi-Fi transmissions and not only with the prerecorded samples used during the previous weeks.
+This result provides experimental evidence that our complete receiver can operate with real Wi-Fi transmissions and not only with prerecorded samples.
 
-The result is therefore consistent with the main objective of the interoperability experiments described in the reference paper.
+The experiment therefore reproduces the main objective of the interoperability tests described in the reference paper:
+
+**demonstrating that the SDR receiver can decode transmissions produced by real IEEE 802.11 devices.**
 
 ---
 
 ## 9. Offline Analysis vs. Real OTA Decoding
 
-The two approaches used during Week 8 are complementary.
+The two approaches used during Week 8 provide complementary information.
 
 | Offline recorded-signal analysis | Real OTA experiment |
 |---|---|
 | Allows detailed waveform inspection | Tests the complete receiver |
 | Studies autocorrelation and timing | Uses a real RF front-end |
-| Identifies candidate OFDM bursts | Produces actual decoded MAC frames |
+| Identifies candidate OFDM bursts | Produces decoded MAC frames |
 | Measures burst duration | Extracts frame type and SSID |
 | Useful for understanding the PHY | Validates end-to-end operation |
 | Can be repeated on identical samples | Tests realistic RF conditions |
@@ -846,9 +944,9 @@ The OTA experiment answers a different and more practical question:
 
 **Can the complete receiver actually decode a real transmission?**
 
-In our case, the answer is yes.
+In our experiment, the answer is yes.
 
-The successful extraction of valid MAC frames and an access-point SSID provides much stronger validation than observing only an autocorrelation peak or an RF burst.
+The successful extraction of valid MAC information and an access-point SSID provides much stronger validation than observing only an autocorrelation peak or an RF burst.
 
 ---
 
@@ -860,8 +958,8 @@ The main results obtained during Week 8 can be summarized as follows:
 |---|---|
 | Offline capture analysis | 162 strict OFDM candidates identified |
 | Real OTA reception | Successful reception at 5.18 GHz |
+| Real access point | `Vodafone-AC73F7` successfully detected and decoded |
 | MAC decoding | Beacon, ACK, RTS and Block ACK frames observed |
-| Access-point identification | `Vodafone-AC73F7` successfully extracted |
 | Wireshark inspection | Decoded frames successfully exported to PCAP |
 | RX gain variation | Best measured region around 30–40 dB |
 | RX gain maximum | 48 Vodafone Beacons / 30 s at 40 dB |
@@ -869,6 +967,8 @@ The main results obtained during Week 8 can be summarized as follows:
 | Window result | 52 Vodafone Beacons / 30 s at `window_size = 48` |
 
 These results show that the complete receiver works beyond the individual blocks studied during the previous weeks.
+
+They also provide experimental results for two important receiver parameters: the RF receive gain and the frame-detection correlation window.
 
 ---
 
@@ -878,11 +978,11 @@ Week 8 completed the transition from studying individual receiver operations to 
 
 The first part of the work used recorded baseband signals to study candidate OFDM frames in detail.
 
-This analysis allowed us to investigate frame timing, preamble detection and the relationship between burst duration and the SIGNAL field.
+This analysis allowed us to investigate frame timing, preamble detection and the relationship between burst duration and the SIGNAL information.
 
 It also demonstrated an important limitation of the frame detector: a high autocorrelation value alone is not sufficient to prove that a complete valid IEEE 802.11 frame has been received.
 
-This was clearly visible when comparing the approximately 4,930 initial autocorrelation candidates with the 162 candidates that also satisfied the stricter detection criteria.
+This was clearly visible when comparing the approximately **4,930 initial autocorrelation candidates** with the **162 candidates** that also satisfied the stricter detection criteria.
 
 The main validation was then performed over the air using an **ADALM-Pluto SDR**.
 
@@ -890,23 +990,27 @@ At **5.18 GHz and 20 MS/s**, the complete GNU Radio receiver successfully decode
 
 A Beacon frame from the `Vodafone-AC73F7` access point was decoded up to the MAC layer, including its frame subtype and SSID.
 
-The decoded frames were also exported in PCAP format and inspected in Wireshark. Several different MAC frame types were observed, including Beacon, ACK, RTS and Block ACK frames.
+The decoded frames were also exported in PCAP format and inspected in Wireshark.
 
-This confirms successful operation of the complete chain:
+Several different MAC frame types were observed, including Beacon, ACK, RTS and Block ACK frames.
 
-**RF reception → frame detection → synchronization → FFT → channel equalization → decoding → MAC parsing → packet inspection**
+This confirms successful operation of the complete processing chain:
+
+`RF reception → frame detection → synchronization → FFT → channel equalization → payload decoding → MAC parsing → packet inspection`
 
 Two receiver parameters were also evaluated in the real OTA configuration.
 
-The ADALM-Pluto RX gain experiment showed that very low gain values prevented reliable reception, while the best measured performance was obtained around **30–40 dB**. The highest value in our controlled experiment was **48 Vodafone Beacons in 30 seconds at 40 dB**.
+The ADALM-Pluto RX gain experiment showed that very low gain values did not allow reliable decoding of the selected access point, while the best measured performance was obtained around **30–40 dB**.
 
-The additional correlation-window experiment confirmed the importance of the `window_size` parameter previously studied during Week 1.
+The highest Vodafone Beacon count in this experiment was **48 Beacons in 30 seconds at 40 dB**.
 
-A window of 16 samples produced no successfully decoded frames, while **48 samples produced the highest number of decoded Vodafone Beacons in our experiment: 52 in 30 seconds**.
+The additional correlation-window experiment showed that the `window_size` parameter also has an important practical influence on end-to-end decoding.
 
-These experiments also show that receiver parameters cannot simply be increased to improve performance.
+A window of **16 samples produced no successfully decoded frames** during the measurement, while **48 samples produced the highest number of Vodafone Beacons among the tested values: 52 in 30 seconds**.
 
-Both the RF gain and the correlation window exhibit a useful operating region rather than a continuously increasing performance.
+These experiments also show that receiver parameters cannot simply be increased to continuously improve performance.
+
+Both the RF gain and the correlation window exhibit useful operating regions that depend on the receiver configuration and RF environment.
 
 Finally, the OTA results reproduce the main objective of the interoperability experiments described in the reference paper: demonstrating that an SDR-based OFDM receiver can successfully decode frames transmitted by **real IEEE 802.11 devices**.
 
@@ -919,3 +1023,4 @@ Week 8 therefore validates both our understanding of the receiver architecture a
 1. B. Bloessl, M. Segata, C. Sommer and F. Dressler, *An IEEE 802.11a/g/p OFDM Receiver for GNU Radio*, SRIF 2013.
 2. IEEE 802.11 standard – OFDM physical layer.
 3. Ana Aguiar, *Digital Communications – SDR Project – Guide to Work through the 802.11a Receiver Article*.
+4. `gr-ieee802-11` GNU Radio receiver implementation.
